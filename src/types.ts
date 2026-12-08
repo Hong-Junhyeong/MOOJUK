@@ -1,9 +1,10 @@
 export type Role = 'administrator' | 'member'
+export type AccountStatus = 'pending' | 'approved' | 'rejected' | 'revoked'
 export type AttendanceStatus = 'present' | 'absent' | 'personal_leave'
 export type HistoryVisibility = 'visible' | 'trash' | 'hidden'
 export type Department = 'attendance' | 'finance' | 'inventory' | 'shopping' | 'cleaning' | 'academic' | 'podium' | 'notice'
 
-export interface Profile { id: string; display_name: string; role: Role; permissions: Department[] }
+export interface Profile { id: string; display_name: string; role: Role; account_status: AccountStatus; permissions: Department[] }
 export interface Member { id: string; name: string; active: boolean; room?: string | null; profile_id?: string | null }
 export interface Attendance { id: string; member_id: string; attendance_date: string; status: AttendanceStatus }
 export interface FineSummary { member_id: string; accumulated_fine: number; outstanding_fine: number; refundable_fine: number }
