@@ -88,7 +88,7 @@ export default function SettingsPage({ onSignOut }: { onSignOut: () => Promise<v
       <AccountGroup title="Rejected or Revoked Users" empty="No rejected or revoked users" accounts={inactive}>{(account) => <button className="btn-secondary w-full" disabled={busyId === account.id} onClick={() => void changeStatus(account, 'approved')}>Restore Access</button>}</AccountGroup>
     </section>}
 
-    <section className="mt-8 card p-5"><div className="flex items-center gap-3"><SlidersHorizontal size={20} /><h2 className="font-medium">Data rules</h2></div><ul className="mt-4 space-y-2 text-sm leading-relaxed text-muted"><li>• Only confirmed ledger entries affect balances.</li><li>• Unchecked attendance is never treated as absence.</li><li>• Fine resets do not erase attendance or unpaid debt.</li></ul></section>
+    <section className="mt-8 card p-5"><div className="flex items-center gap-3"><SlidersHorizontal size={20} /><h2 className="font-medium">Data rules</h2></div><ul className="mt-4 space-y-2 text-sm leading-relaxed text-muted"><li>• Only confirmed ledger entries affect balances.</li><li>• Monthly resets change the display only.</li><li>• Attendance no longer creates fines.</li></ul></section>
     <section className="mt-3 card p-5"><div className="flex items-center gap-3"><KeyRound size={20} /><h2 className="font-medium">Account security</h2></div><p className="mt-3 text-sm leading-relaxed text-muted">Self-registration requires email verification and administrator approval. Account access remains separate from dormitory member records until linked here.</p></section>
   </div>
 }

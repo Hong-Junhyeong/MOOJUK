@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moojuk-shell-v1'
+const CACHE_NAME = 'moojuk-shell-v2'
 const APP_ROOT = new URL('./', self.location.href).href
 const SHELL = [APP_ROOT, new URL('manifest.webmanifest', APP_ROOT).href, new URL('icons/moojuk-192.png', APP_ROOT).href, new URL('icons/moojuk-512.png', APP_ROOT).href]
 

@@ -1,4 +1,4 @@
-import type { AppData, AttendanceStatus, CleaningArea, CleaningTask, FineCharge, FineSummary, HistoryVisibility, Member, Transaction } from '../types'
+import type { AppData, AttendanceStatus, CleaningArea, CleaningTask, FineCharge, FineSummary, HistoryVisibility, HouseholdMonth, Member, Transaction } from '../types'
 
 export const ATTENDANCE_FINE = 5000
 
@@ -48,28 +48,21 @@ export function financialSummary(data: AppData) {
   const ledger = data.transactions.filter((transaction) => transaction.status === 'confirmed' && transaction.fund === 'general' && transaction.category !== 'Opening balance' && transaction.source_type !== 'opening_balance')
   const totalIncome = ledger.filter((transaction) => transaction.direction === 'income').reduce((sum, transaction) => sum + transaction.amount, 0)
   const totalExpenses = ledger.filter((transaction) => transaction.direction === 'expense').reduce((sum, transaction) => sum + transaction.amount, 0)
-  return { openingBalance: data.openingBalance, totalIncome, totalExpenses, currentBalance: data.openingBalance + totalIncome - totalExpenses }
+  return { openingBalance: data.openingBalance, totalIncome, totalExpenses, currentBalance: data.operatingBalance ?? data.openingBalance + totalIncome - totalExpenses }
 }
 
-export function applyAttendance(data: AppData, memberId: string, date: string, status: AttendanceStatus, now: string, makeId: (prefix: string) => string): AppData {
+export function applyAttendance(data: AppData, memberId: string, date: string, status: AttendanceStatus, _now: string, makeId: (prefix: string) => string): AppData {
   const next = structuredClone(data)
   const existing = next.attendance.find((attendance) => attendance.member_id === memberId && attendance.attendance_date === date)
   if (existing) existing.status = status
   else next.attendance.push({ id: makeId('attendance'), member_id: memberId, attendance_date: date, status })
-  const charge = next.fineCharges.find((fine) => fine.member_id === memberId && fine.fine_date === date)
-  if (status === 'absent') {
-    if (!charge) next.fineCharges.push({ id: makeId('fine'), member_id: memberId, fine_date: date, amount: ATTENDANCE_FINE, paid: 0, outstanding: ATTENDANCE_FINE, voided: false, created_at: now, activated_at: now })
-    else if (charge.voided) { charge.voided = false; charge.activated_at = now }
-  } else if (charge && !charge.voided) charge.voided = true
-  return withFineSummaries(next)
+  return next
 }
 
 export function applyAttendanceClear(data: AppData, memberId: string, date: string): AppData {
   const next = structuredClone(data)
   next.attendance = next.attendance.filter((attendance) => !(attendance.member_id === memberId && attendance.attendance_date === date))
-  const charge = next.fineCharges.find((fine) => fine.member_id === memberId && fine.fine_date === date)
-  if (charge) charge.voided = true
-  return withFineSummaries(next)
+  return next
 }
 
 export function applyClearAttendanceDate(data: AppData, date: string): AppData {
@@ -179,6 +172,7 @@ export function applyCurrentBalance(data: AppData, target: number, date: string,
   if (difference === 0) return data
   return {
     ...data,
+    operatingBalance: undefined,
     transactions: [{
       id: makeId('transaction'), occurred_on: date, direction: difference > 0 ? 'income' : 'expense', fund: 'general', amount: Math.abs(difference),
       category: 'Balance adjustment', description: `Balance adjusted to ${target} KRW`, status: 'confirmed', history_visibility: 'visible', source_type: 'balance_adjustment',
@@ -192,10 +186,20 @@ export function applyCleaningAnnouncement(data: AppData, title: string, body: st
 
 export function applyTransaction(data: AppData, transaction: Omit<Transaction, 'id' | 'status' | 'history_visibility'>, makeId: (prefix: string) => string): AppData {
   if (!Number.isInteger(transaction.amount) || transaction.amount <= 0) throw new Error('Amount must be a positive whole-won amount.')
-  return { ...data, transactions: [{ ...transaction, id: makeId('transaction'), status: 'confirmed', history_visibility: 'visible' }, ...data.transactions] }
+  return { ...data, transactions: [{ ...transaction, id: makeId('transaction'), created_at: new Date().toISOString(), status: 'confirmed', history_visibility: 'visible' }, ...data.transactions] }
 }
 
-export function applyTransactionEdit(data: AppData, transactionId: string, changes: Pick<Transaction, 'occurred_on' | 'amount' | 'description'>, now: string, makeId: (prefix: string) => string): AppData {
+export function householdMonth(data: AppData, month: string): HouseholdMonth {
+  const cutoff = data.monthResets.filter((reset) => reset.month_start === month).map((reset) => reset.cutoff_at).sort().slice(-1)[0]
+  const transactions = data.transactions.filter((tx) => tx.occurred_on.startsWith(month.slice(0, 7)) && tx.fund === 'general' && tx.source_type == null && tx.category !== 'Opening balance' && tx.status === 'confirmed' && tx.history_visibility === 'visible' && (!cutoff || (tx.created_at ?? '') > cutoff)).sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  return { transactions, income: transactions.filter((tx) => tx.direction === 'income').reduce((sum, tx) => sum + tx.amount, 0), expenses: transactions.filter((tx) => tx.direction === 'expense').reduce((sum, tx) => sum + tx.amount, 0) }
+}
+
+export function applyMonthReset(data: AppData, month: string, now: string): AppData {
+  return { ...data, monthResets: [...data.monthResets, { month_start: month, cutoff_at: now }] }
+}
+
+export function applyTransactionEdit(data: AppData, transactionId: string, changes: Pick<Transaction, 'occurred_on' | 'amount' | 'description'> & Partial<Pick<Transaction, 'category' | 'note'>>, now: string, makeId: (prefix: string) => string): AppData {
   if (!Number.isInteger(changes.amount) || changes.amount <= 0) throw new Error('Amount must be a positive whole-won amount.')
   const target = data.transactions.find((transaction) => transaction.id === transactionId)
   if (!target || target.status !== 'confirmed' || target.source_type) throw new Error('Only confirmed manual transactions can be edited.')

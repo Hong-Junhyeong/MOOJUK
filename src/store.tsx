@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AcademicAssignment, AppData, AttendanceStatus, CleaningArea, CleaningTask, Department, FinePayment, FineRefund, HistoryVisibility, InventoryItem, Member, Notice, PodiumAnnouncement, Profile, ShoppingItem, Transaction } from './types'
+import type { AcademicAssignment, AppData, AttendanceStatus, CleaningArea, CleaningTask, Department, FinePayment, FineRefund, HistoryVisibility, HouseholdMonth, InventoryItem, Member, Notice, PodiumAnnouncement, Profile, ShoppingItem, Transaction } from './types'
 import { demoData } from './lib/demo'
 import { demoMode, supabase } from './lib/supabase'
-import { seoulDate } from './lib/date'
-import { applyAttendance, applyAttendanceClear, applyCleaningAnnouncement, applyCleaningBoard, applyCleaningTaskToggle, applyClearAttendanceDate, applyCurrentBalance, applyFinePayment, applyFinePaymentCancel, applyFinePaymentCorrection, applyFineRefund, applyFineRefundCancel, applyFineRefundCorrection, applyFineReset, applyHistoryVisibility, applyMember, applyOpeningBalance, applyPaymentHistoryVisibilityBulk, applyTransaction, applyTransactionEdit, applyTransactionVoid, withFineSummaries } from './lib/domain'
+import { addDays, seoulDate } from './lib/date'
+import { applyAttendance, applyAttendanceClear, applyCleaningAnnouncement, applyCleaningBoard, applyCleaningTaskToggle, applyClearAttendanceDate, applyCurrentBalance, applyFinePayment, applyFinePaymentCancel, applyFinePaymentCorrection, applyFineRefund, applyFineRefundCancel, applyFineRefundCorrection, applyFineReset, applyHistoryVisibility, applyMember, applyMonthReset, applyOpeningBalance, applyPaymentHistoryVisibilityBulk, applyTransaction, applyTransactionEdit, applyTransactionVoid, householdMonth, withFineSummaries } from './lib/domain'
 
 type NewTransaction = Omit<Transaction, 'id' | 'status' | 'history_visibility'>
 type NewShopping = Omit<ShoppingItem, 'id' | 'status'>
@@ -12,6 +12,7 @@ interface StoreValue {
   data: AppData
   profile: Profile
   loading: boolean
+  ready: boolean
   error: string | null
   canManage: (department: Department) => boolean
   refresh: () => Promise<void>
@@ -51,6 +52,15 @@ interface StoreValue {
   setRotationOffset: (offset: number) => Promise<void>
   setOpeningBalance: (amount: number) => Promise<void>
   setCurrentBalance: (amount: number) => Promise<void>
+  getHouseholdMonth: (month: string) => Promise<HouseholdMonth>
+  addHouseholdTransaction: (tx: Pick<Transaction, 'occurred_on' | 'direction' | 'amount' | 'description' | 'category' | 'note'>) => Promise<void>
+  editHouseholdTransaction: (id: string, tx: Pick<Transaction, 'occurred_on' | 'amount' | 'description' | 'category' | 'note'>) => Promise<void>
+  resetHouseholdMonth: (month: string) => Promise<void>
+  setMyWhereabouts: (location: string, activity: string) => Promise<void>
+  clearMyWhereabouts: () => Promise<void>
+  manageSubscription: (action: 'add' | 'rename' | 'delete' | 'toggle' | 'link', participantId?: string | null, profileId?: string | null, name?: string, subscribed?: boolean) => Promise<void>
+  setAcademicActive: (id: string, active: boolean) => Promise<void>
+  setMorningSession: (start: string, end: string) => Promise<void>
 }
 
 const StoreContext = createContext<StoreValue | null>(null)
@@ -75,7 +85,7 @@ export function StoreProvider({ children, profile }: { children: ReactNode; prof
     const version = ++refreshVersion.current
     if (!initiallyLoaded.current) setLoading(true)
     setError(null)
-    const [members, attendance, fines, charges, resets, payments, refunds, paymentAllocations, refundAllocations, fineRevisions, transactions, revisions, inventory, shopping, notices, podium, areas, tasks, assignments, completions, settings] = await Promise.all([
+    const [members, attendance, fines, charges, resets, payments, refunds, paymentAllocations, refundAllocations, fineRevisions, transactions, revisions, inventory, shopping, notices, podium, areas, tasks, assignments, completions, settings, balance, monthResets, whereabouts, subscriptions] = await Promise.all([
       supabase.from('members').select('*').order('name'),
       supabase.from('attendance').select('*').is('cleared_at', null).order('attendance_date', { ascending: false }).limit(5000),
       supabase.from('member_fine_summary').select('*'),
@@ -97,9 +107,13 @@ export function StoreProvider({ children, profile }: { children: ReactNode; prof
       supabase.from('academic_assignments').select('*').order('created_at', { ascending: false }),
       supabase.from('academic_completions').select('*'),
       supabase.from('app_settings').select('*'),
+      supabase.rpc('get_operating_balance'),
+      supabase.from('finance_month_resets').select('month_start,cutoff_at'),
+      supabase.rpc('list_current_whereabouts'),
+      supabase.rpc('list_economist_subscriptions'),
     ])
     if (version !== refreshVersion.current) return
-    const failed = [members, attendance, fines, charges, resets, payments, refunds, paymentAllocations, refundAllocations, fineRevisions, transactions, revisions, inventory, shopping, notices, podium, areas, tasks, assignments, completions, settings].find((r) => r.error)
+    const failed = [members, attendance, fines, charges, resets, payments, refunds, paymentAllocations, refundAllocations, fineRevisions, transactions, revisions, inventory, shopping, notices, podium, areas, tasks, assignments, completions, settings, balance, monthResets, whereabouts, subscriptions].find((r) => r.error)
     if (failed?.error) { setError(failed.error.message); setLoading(false); return }
     const settingMap = Object.fromEntries((settings.data ?? []).map((s: any) => [s.key, s.value]))
     setData({
@@ -116,12 +130,23 @@ export function StoreProvider({ children, profile }: { children: ReactNode; prof
       notices: notices.data ?? [], podiumAnnouncements: (podium.data ?? []).map((x: any) => ({ ...x, dates: x.presentation_dates ?? [], kor_articles: x.kor_articles ?? [] })), cleaningAreas: (areas.data ?? []).map((x: any) => ({ ...x, sort_order: Number(x.sort_order ?? 0) })),
       cleaningTasks: (tasks.data ?? []).map((x: any) => ({ ...x, notes: x.notes ?? '', archived: Boolean(x.archived_at), member_ids: x.cleaning_task_members?.map((m: any) => m.member_id) ?? [] })), cleaningBoardTitles: Object.fromEntries(Object.entries(settingMap).filter(([key]) => key.startsWith('cleaning_board_title:')).map(([key, value]) => [key.slice('cleaning_board_title:'.length), String(value ?? '')])), cleaningAnnouncementTitle: String(settingMap.cleaning_announcement_title ?? ''), cleaningAnnouncementBody: String(settingMap.cleaning_announcement_body ?? ''), cleaningAnnouncementUpdatedAt: (settings.data ?? []).find((setting: any) => setting.key === 'cleaning_announcement_body')?.updated_at ?? null, academicAssignments: assignments.data ?? [], academicCompletions: completions.data ?? [],
       openingBalance: Number(settingMap.opening_balance ?? 0), rotationOffset: Number(settingMap.rotation_offset ?? 0),
+      operatingBalance: Number(balance.data), monthResets: monthResets.data ?? [], whereabouts: whereabouts.data ?? [], subscriptions: subscriptions.data ?? [],
+      morningSession: { start: String(settingMap.morning_session_time?.start ?? '10:00'), end: String(settingMap.morning_session_time?.end ?? '11:00') },
     })
     initiallyLoaded.current = true
     setLoading(false)
   }, [isDemo, canManage])
 
   useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    let timer: number
+    const schedule = () => {
+      const next = new Date(`${addDays(seoulDate(), 1)}T00:00:00+09:00`).getTime()
+      timer = window.setTimeout(() => { if (isDemo) setData((current) => ({ ...current, whereabouts: current.whereabouts.map((entry) => ({ ...entry, location: null, activity: null, updated_at: null })) })); else void refresh(); schedule() }, Math.max(1000, next - Date.now() + 150))
+    }
+    schedule()
+    return () => window.clearTimeout(timer)
+  }, [isDemo, refresh])
   useEffect(() => {
     if (isDemo || !supabase) return
     const client = supabase
@@ -212,7 +237,35 @@ export function StoreProvider({ children, profile }: { children: ReactNode; prof
   const setRotationOffset = (offset: number) => run(() => setData((d) => ({ ...d, rotationOffset: offset })), () => supabase!.from('app_settings').upsert({ key: 'rotation_offset', value: offset }))
   const setOpeningBalance = (amount: number) => runState((current) => applyOpeningBalance(current, amount), () => supabase!.rpc('set_opening_balance', { p_amount: amount }))
   const setCurrentBalance = (amount: number) => runState((current) => applyCurrentBalance(current, amount, seoulDate(), id), () => supabase!.rpc('set_current_balance', { p_target: amount }))
-  const value = useMemo<StoreValue>(() => ({ data, profile, loading, error, canManage, refresh, setAttendance, clearAttendance, clearAttendanceDate, setAllPresent, saveMember, setMemberActive, resetFines, recordFinePayment, recordFineRefund, correctFinePayment, cancelFinePayment, correctFineRefund, cancelFineRefund, setHistoryVisibility, setPaymentHistoryVisibilityBulk, addTransaction, updateTransaction, voidTransaction, saveInventory, adjustInventory, archiveInventory, addShopping, setShoppingStatus, completePurchase, removeShopping, saveNotice, archiveNotice, savePodium, saveCleaningBoard, toggleCleaningTask, saveCleaningAnnouncement, saveAcademic, toggleAcademicCompletion, setRotationOffset, setOpeningBalance, setCurrentBalance }), [data, profile, loading, error, canManage, refresh])
+  const getHouseholdMonth = async (month: string): Promise<HouseholdMonth> => {
+    if (isDemo) return householdMonth(data, month)
+    const { data: result, error: problem } = await supabase!.rpc('get_household_month', { p_month: month })
+    if (problem) throw new Error(problem.message)
+    const monthData = result as HouseholdMonth
+    return { income: Number(monthData.income), expenses: Number(monthData.expenses), transactions: monthData.transactions.map((tx) => ({ ...tx, amount: Number(tx.amount) })) }
+  }
+  const addHouseholdTransaction = (tx: Pick<Transaction, 'occurred_on' | 'direction' | 'amount' | 'description' | 'category' | 'note'>) => runState((current) => applyTransaction(current, { ...tx, fund: 'general' }, id), () => supabase!.rpc('add_household_transaction', { p_date: tx.occurred_on, p_direction: tx.direction, p_amount: tx.amount, p_description: tx.description, p_category: tx.category, p_note: tx.note ?? '', p_key: crypto.randomUUID() }))
+  const editHouseholdTransaction = (txId: string, tx: Pick<Transaction, 'occurred_on' | 'amount' | 'description' | 'category' | 'note'>) => runState((current) => applyTransactionEdit(current, txId, tx, nowIso(), id), () => supabase!.rpc('edit_household_transaction', { p_id: txId, p_date: tx.occurred_on, p_amount: tx.amount, p_description: tx.description, p_category: tx.category, p_note: tx.note ?? '' }))
+  const resetHouseholdMonth = (month: string) => runState((current) => applyMonthReset(current, month, nowIso()), () => supabase!.rpc('reset_household_month', { p_month: month }))
+  const setMyWhereabouts = (location: string, activity: string) => runState((current) => ({ ...current, whereabouts: current.whereabouts.map((entry) => entry.profile_id === profile.id ? { ...entry, location, activity, updated_at: nowIso() } : entry) }), () => supabase!.rpc('set_my_whereabouts', { p_location: location, p_activity: activity }))
+  const clearMyWhereabouts = () => runState((current) => ({ ...current, whereabouts: current.whereabouts.map((entry) => entry.profile_id === profile.id ? { ...entry, location: null, activity: null, updated_at: null } : entry) }), () => supabase!.rpc('clear_my_whereabouts'))
+  const manageSubscription = (action: 'add' | 'rename' | 'delete' | 'toggle' | 'link', participantId?: string | null, profileId?: string | null, name?: string, subscribed = false) => runState((current) => {
+    const subscriptions = structuredClone(current.subscriptions)
+    const entry = subscriptions.find((row) => row.id === participantId && participantId || row.profile_id === profileId && profileId)
+    if (action === 'add') { if (!name?.trim() || subscriptions.some((row) => row.name.toLowerCase() === name.trim().toLowerCase())) throw new Error('Use a unique name.'); subscriptions.push({ id: id('subscriber'), profile_id: null, name: name.trim(), subscribed, manual: true }) }
+    else if (action === 'toggle' && entry) { entry.subscribed = subscribed; entry.id ||= id('subscriber') }
+    else if (action === 'rename' && entry && entry.manual && name?.trim()) entry.name = name.trim()
+    else if (action === 'delete' && entry?.manual) subscriptions.splice(subscriptions.indexOf(entry), 1)
+    else if (action === 'link' && entry?.manual && profileId) { const target = subscriptions.find((row) => row.profile_id === profileId); if (!target) throw new Error('Approved account not found.'); target.subscribed ||= entry.subscribed; subscriptions.splice(subscriptions.indexOf(entry), 1) }
+    else throw new Error('Subscription action could not be completed.')
+    return { ...current, subscriptions }
+  }, () => supabase!.rpc('manage_economist_subscription', { p_action: action, p_id: participantId ?? null, p_profile_id: profileId ?? null, p_name: name ?? null, p_subscribed: subscribed }))
+  const setAcademicActive = (assignmentId: string, active: boolean) => runState((current) => ({ ...current, academicAssignments: current.academicAssignments.map((assignment) => assignment.id === assignmentId ? { ...assignment, active } : assignment) }), () => supabase!.from('academic_assignments').update({ active, updated_at: new Date().toISOString() }).eq('id', assignmentId))
+  const setMorningSession = (start: string, end: string) => {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || start >= end) return Promise.reject(new Error('Enter valid 24-hour times with start before end.'))
+    return runState((current) => ({ ...current, morningSession: { start, end } }), () => supabase!.rpc('set_morning_session_time', { p_start: start, p_end: end }))
+  }
+  const value = useMemo<StoreValue>(() => ({ data, profile, loading, ready: isDemo || initiallyLoaded.current, error, canManage, refresh, setAttendance, clearAttendance, clearAttendanceDate, setAllPresent, saveMember, setMemberActive, resetFines, recordFinePayment, recordFineRefund, correctFinePayment, cancelFinePayment, correctFineRefund, cancelFineRefund, setHistoryVisibility, setPaymentHistoryVisibilityBulk, addTransaction, updateTransaction, voidTransaction, saveInventory, adjustInventory, archiveInventory, addShopping, setShoppingStatus, completePurchase, removeShopping, saveNotice, archiveNotice, savePodium, saveCleaningBoard, toggleCleaningTask, saveCleaningAnnouncement, saveAcademic, toggleAcademicCompletion, setRotationOffset, setOpeningBalance, setCurrentBalance, getHouseholdMonth, addHouseholdTransaction, editHouseholdTransaction, resetHouseholdMonth, setMyWhereabouts, clearMyWhereabouts, manageSubscription, setAcademicActive, setMorningSession }), [data, profile, loading, error, canManage, refresh])
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }
 

@@ -2,6 +2,7 @@ import {
   BookOpen,
   ChevronRight,
   Settings,
+  Pencil,
   Sparkles,
   SprayCan,
   Sun,
@@ -9,6 +10,8 @@ import {
   WalletCards,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useState, type FormEvent } from 'react'
+import { Dialog } from '../components'
 import { formatLongDate, seoulDate, won } from '../lib/date'
 import { financialSummary } from '../lib/domain'
 import { useStore } from '../store'
@@ -21,7 +24,12 @@ const departments = [
 ]
 
 export default function HomePage() {
-  const { data } = useStore()
+  const store = useStore()
+  const { data } = store
+  const [sessionOpen, setSessionOpen] = useState(false)
+  const [start, setStart] = useState('10:00'), [end, setEnd] = useState('11:00'), [sessionError, setSessionError] = useState('')
+  const editSession = () => { setStart(data.morningSession.start); setEnd(data.morningSession.end); setSessionError(''); setSessionOpen(true) }
+  const saveSession = async (event: FormEvent) => { event.preventDefault(); try { await store.setMorningSession(start, end); setSessionOpen(false) } catch (problem) { setSessionError(problem instanceof Error ? problem.message : 'Unable to save the session time.') } }
   const navigate = useNavigate()
   const today = seoulDate()
   const active = data.members.filter((member) => member.active)
@@ -47,11 +55,12 @@ export default function HomePage() {
     </section>
 
     <section className="grid grid-cols-2 gap-3 md:gap-4">
-      <DashboardCard icon={Sun} label="Morning Session" value="10:00–11:00" onClick={() => navigate('/podium')} />
+      <div className="relative min-w-0"><DashboardCard icon={Sun} label="Morning Session" value={`${data.morningSession.start}–${data.morningSession.end}`} onClick={() => navigate('/podium')} />{store.canManage('podium') && <button className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-lg text-muted hover:bg-canvas" aria-label="Edit Morning Session" onClick={editSession}><Pencil size={15} /></button>}</div>
       <DashboardCard icon={BookOpen} label="NPR Homework" value="Before 21:00" onClick={() => navigate('/academic')} />
       <DashboardCard icon={Users} label="Attendance" value={`${present} / ${active.length}`} onClick={() => navigate('/members')} progress={attendancePercent} accent />
       <DashboardCard icon={WalletCards} label="Current Balance" value={won(balance)} onClick={() => navigate('/finance')} />
     </section>
+    <Dialog open={sessionOpen} title="Edit Morning Session" onClose={() => setSessionOpen(false)}><form className="space-y-4" onSubmit={(event) => void saveSession(event)}><label><span className="label">Start Time</span><input className="field" type="time" required value={start} onChange={(event) => setStart(event.target.value)} /></label><label><span className="label">End Time</span><input className="field" type="time" required value={end} onChange={(event) => setEnd(event.target.value)} /></label>{sessionError && <p className="text-sm text-error">{sessionError}</p>}<div className="flex gap-2"><button type="button" className="btn-secondary flex-1" onClick={() => setSessionOpen(false)}>Cancel</button><button className="btn-primary flex-1">Save</button></div></form></Dialog>
 
     <section className="mt-7">
       <div className="mb-3 flex items-center justify-between"><h2 className="section-title">Departments</h2><span className="text-[13px] text-muted">04</span></div>
@@ -74,7 +83,7 @@ function DashboardCard({ icon: Icon, label, value, progress, accent = false, onC
   accent?: boolean
   onClick: () => void
 }) {
-  return <button onClick={onClick} className="card min-h-[7rem] p-3.5 text-left transition-colors hover:bg-[#FAFAFA] sm:p-4">
+  return <button onClick={onClick} className="card h-full w-full min-h-[7rem] p-3.5 text-left transition-colors hover:bg-[#FAFAFA] sm:p-4">
     <div className={`flex items-center gap-2 ${accent ? 'text-logo' : 'text-[#52525B]'}`}><Icon size={17} strokeWidth={1.8} className="shrink-0" /></div>
     <div className="mt-3 text-[13px] font-normal text-muted">{label}</div>
     <div className="mt-1 break-words text-[clamp(1.15rem,5.2vw,1.5rem)] font-semibold leading-tight tracking-[-0.02em] tabular-nums">{value}</div>

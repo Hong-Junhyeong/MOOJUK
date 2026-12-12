@@ -39,4 +39,8 @@ export const demoData: AppData = {
   academicCompletions: [],
   openingBalance: 0,
   rotationOffset: 0,
+  monthResets: [],
+  whereabouts: [{ profile_id: 'demo-admin', display_name: 'Demo Administrator', location: null, activity: null, updated_at: null }, ...members.filter((member) => member.active).map((member) => ({ profile_id: `demo-${member.id}`, display_name: member.name, location: null, activity: null, updated_at: null }))],
+  subscriptions: [{ id: null, profile_id: 'demo-admin', name: 'Demo Administrator', subscribed: false, manual: false }, ...members.filter((member) => member.active).map((member) => ({ id: null, profile_id: `demo-${member.id}`, name: member.name, subscribed: false, manual: false }))],
+  morningSession: { start: '10:00', end: '11:00' },
 }

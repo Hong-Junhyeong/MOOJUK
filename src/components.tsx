@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ChevronLeft, CircleDollarSign, Home, LoaderCircle, Megaphone, Users, X } from 'lucide-react'
+import { AlertTriangle, Check, ChevronLeft, CircleDollarSign, Home, LoaderCircle, MapPin, Megaphone, Users, X } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useEffect, useState, type ReactNode } from 'react'
 import { demoMode } from './lib/supabase'
@@ -14,11 +14,11 @@ export function PageHeader({ title, subtitle, action, showBack = false }: { titl
 
 export function BottomNav() {
   const links = [
-    { to: '/', label: 'Home', icon: Home }, { to: '/members', label: 'Members', icon: Users },
+    { to: '/', label: 'Home', icon: Home }, { to: '/members', label: 'Members', icon: Users }, { to: '/status', label: 'Status', icon: MapPin },
     { to: '/finance', label: 'Finance', icon: CircleDollarSign }, { to: '/notice', label: 'Notice', icon: Megaphone },
   ]
   return <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E5E7EB] bg-white/95 px-3 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur md:hidden">
-    <div className="mx-auto grid max-w-xl grid-cols-4">{links.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} className={({ isActive }) => `relative flex min-h-[3.75rem] flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${isActive ? 'text-ink before:absolute before:top-0 before:h-0.5 before:w-4 before:rounded-full before:bg-logo' : 'text-[#A1A1AA]'}`}><Icon size={19} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</div>
+    <div className="mx-auto grid max-w-xl grid-cols-5">{links.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} className={({ isActive }) => `relative flex min-h-[3.75rem] min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${isActive ? 'text-ink before:absolute before:top-0 before:h-0.5 before:w-4 before:rounded-full before:bg-logo' : 'text-[#A1A1AA]'}`}><Icon size={19} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</div>
   </nav>
 }
 

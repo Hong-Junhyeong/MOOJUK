@@ -32,7 +32,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_DEMO_MODE: "false"
-          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_BASE_PATH: /MOOJUK/
       - name: Verify PWA assets
         run: test -f dist/manifest.webmanifest && test -f dist/sw.js && test -f dist/icons/moojuk-192.png && test -f dist/icons/moojuk-512.png
       - uses: actions/configure-pages@v5

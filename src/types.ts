@@ -15,7 +15,11 @@ export interface FineRefund { id: string; member_id: string; amount: number; not
 export interface FinePaymentAllocation { payment_id: string; fine_charge_id: string; amount: number }
 export interface FineRefundAllocation { refund_id: string; fine_charge_id: string; amount: number }
 export interface FineHistoryRevision { id: string; record_type: 'payment' | 'refund'; record_id: string; action: 'void' | 'correct'; previous: Record<string, unknown>; changed_at: string }
-export interface Transaction { id: string; occurred_on: string; direction: 'income' | 'expense'; fund: 'general' | 'rice'; amount: number; category: string; description: string; status: 'confirmed' | 'voided'; history_visibility: HistoryVisibility; source_type?: string; source_id?: string }
+export interface Transaction { id: string; occurred_on: string; direction: 'income' | 'expense'; fund: 'general' | 'rice'; amount: number; category: string; description: string; note?: string; created_at?: string; status: 'confirmed' | 'voided'; history_visibility: HistoryVisibility; source_type?: string; source_id?: string }
+export interface HouseholdMonth { transactions: Transaction[]; income: number; expenses: number }
+export interface MonthReset { month_start: string; cutoff_at: string }
+export interface WhereaboutsEntry { profile_id: string; display_name: string; location: string | null; activity: string | null; updated_at: string | null }
+export interface SubscriptionParticipant { id: string | null; profile_id: string | null; name: string; subscribed: boolean; manual: boolean }
 export interface TransactionRevision { id: string; transaction_id: string; action: 'edit' | 'void'; previous: Partial<Transaction>; changed_at: string }
 export interface InventoryItem { id: string; name: string; category: string; quantity: number; unit: string; minimum_stock: number; archived: boolean }
 export interface ShoppingItem { id: string; name: string; requested_quantity: number; unit: string; estimated_price: number; actual_price?: number | null; status: 'requested' | 'approved' | 'purchased'; inventory_item_id?: string | null; requested_by?: string | null }
@@ -55,4 +59,9 @@ export interface AppData {
   academicCompletions: AcademicCompletion[]
   openingBalance: number
   rotationOffset: number
+  operatingBalance?: number
+  monthResets: MonthReset[]
+  whereabouts: WhereaboutsEntry[]
+  subscriptions: SubscriptionParticipant[]
+  morningSession: { start: string; end: string }
 }

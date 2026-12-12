@@ -1,231 +1,69 @@
-# MOOJUK — Dormitory Management
+# MOOJUK 2.0
 
-MOOJUK is a mobile-first React, Vite, TypeScript, Tailwind and Supabase application for shared dormitory operations. GitHub Pages serves the static frontend; Supabase provides authentication, PostgreSQL, Row Level Security and Realtime synchronization.
+Mobile-first dormitory management using React, Vite, TypeScript, Tailwind CSS and Supabase. GitHub Pages serves the frontend at `/MOOJUK/`; Supabase supplies authentication, PostgreSQL, Row Level Security and Realtime.
 
-## Included functions
+## What's included
 
-- Members, date-based attendance and automatic 5,000 KRW absence fines
-- Exactly three attendance statuses: Present, Absent and Personal Leave
-- Attendance clearing with linked fine correction
-- Fine accumulation periods without deleting debts or history
-- Fine payments, refunds, corrections and audited cancellations
-- Independent History/Trash visibility controls that never change financial totals
-- Direct Current Balance adjustment with an auditable difference transaction
-- Compact Finance summary, unified member fines and manageable Payment History/Trash
-- Morning Podium, free-form Cleaning announcement, Economist/NPR and Notice
-- Administrator/member roles and delegated department permissions
-- Self-registration with email verification and mandatory administrator approval
-- Installable PWA with mobile safe-area support and offline write protection
-- GitHub Pages deployment workflow and Windows demo launcher
+- Monthly shared household income and expense ledger, audited corrections, month-only display resets, and an authoritative operating balance
+- Member management and three attendance states (Present, Absent, Personal Leave), with **no new attendance fines**
+- Voluntary daily Whereabouts, shared among approved accounts only, expiring at 00:00 Asia/Seoul
+- Economist subscription roster for approved accounts and separately added people; academic assignment archive and restore
+- Editable shared Morning Session time, Morning Podium, Cleaning announcement, Notice and account approval
+- Installable PWA, desktop sidebar and five-item mobile navigation
 
-Inventory, Shopping and Rice Fund are not exposed in the active interface. Existing production tables or historical rice records are not deleted, and rice transactions are excluded from the general operating balance.
+Existing fine charges/payments/refunds and their financial effects remain in the database. They are not shown in the current Finance or Members interface. Existing rice-fund records remain separate from the operating balance.
 
-## Financial rules
+## Production upgrade (existing project)
 
-```text
-Current Balance = Opening Balance + Total Income - Total Expenses
-```
+**Back up your Supabase production database and retain the current GitHub commit before the upgrade.** This release does not erase or reseed existing rows. Do not recreate your Supabase project or GitHub repository.
 
-- Opening Balance is separate from income.
-- Only confirmed, active general-fund transactions affect totals.
-- An incorrect fine payment is cancelled together with its allocations and linked income transaction.
-- A corrected payment/refund uses an atomic cancel-and-replace database operation.
-- A genuine refund is an expense and remains different from cancelling an incorrect entry.
-- Voided records remain available for audit but no longer affect totals.
-- Delete History, Restore and Delete Permanently only change user-facing visibility. They never void a payment or transaction.
-- Unpaid fines never increase available cash.
+1. Open the **existing** Supabase project → **SQL Editor** → New query. Run the **entire** file [010_production_feature_update.sql](supabase/migrations/010_production_feature_update.sql) **once**. Migrations 001–009 and the authenticated API grants are already applied; do not run them again. The new migration adds only new tables, functions, policies and columns, disables future fine generation, and preserves historical records.
+2. In **Database → Replication**, verify `supabase_realtime` lists `finance_month_resets`, `whereabouts_status` and `economist_subscription_participants`. Migration 010 adds these automatically. Base tables from prior migrations remain published.
+3. Keep existing GitHub Actions secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` unchanged. These are browser-safe values; **never** add service-role credentials or database passwords to frontend files or Actions. Keep GitHub Pages **Source: GitHub Actions**.
+4. Replace the existing repository source with the contents of this ZIP (keep the existing `.git` directory), then commit and push to its current `main` branch. The workflow runs the logic tests and builds with `VITE_DEMO_MODE=false` and `VITE_BASE_PATH=/MOOJUK/`.
 
-## Quick Windows demo
+Windows CMD, from the existing Git repository after copying in the new source:
 
-1. Install [Node.js 20 or newer](https://nodejs.org/).
-2. Extract this project.
-3. Double-click `start-demo.bat`.
-4. Open the address printed in the command window.
-
-The launcher installs missing npm dependencies, enables `VITE_DEMO_MODE=true`, and starts Vite. Demo changes are memory-only.
-
-## Local commands
-
-```bash
-npm install
-npm run dev:demo
-npm run typecheck
+```bat
+cd C:\path\to\MOOJUK
+npm ci
 npm run test:logic
-npm run build:demo
+set VITE_DEMO_MODE=false
+set VITE_BASE_PATH=/MOOJUK/
 npm run build
-```
-
-Copy `.env.example` to `.env` for a Supabase-backed local instance. Never commit `.env`.
-
-## Beginner deployment guide
-
-### 1. Create a GitHub repository
-
-1. Sign in to GitHub and select **New repository**.
-2. Give it a name such as `MOOJUK`.
-3. Keep it private while configuring it if desired.
-4. Do not add a README during creation because this project already contains one.
-
-Upload with GitHub Desktop, the GitHub web uploader, or Git:
-
-```bash
-git init
+git status
 git add .
-git commit -m "Initial MOOJUK deployment"
-git branch -M main
-git remote add origin https://github.com/YOUR_NAME/YOUR_REPOSITORY.git
-git push -u origin main
+git commit -m "Upgrade MOOJUK to 2.0"
+git push origin main
 ```
 
-### 2. Create Supabase
+Do not put a real `.env` into the repository. The workflow retrieves the existing Secrets. Verify that GitHub Actions succeeded and reload the deployed site. Existing PWA installations receive the new service worker cache version.
 
-1. Create a project at [Supabase](https://supabase.com/).
-2. Save the project password securely.
-3. In **Authentication → Providers → Email**, enable Email and **Allow new users to sign up**.
-4. Turn **Confirm email** on. Users must verify their address before a session is created.
-5. In **Authentication → URL Configuration**, set **Site URL** to the deployed GitHub Pages URL, for example `https://YOUR_NAME.github.io/YOUR_REPOSITORY/`.
-6. Add the same deployed URL to **Redirect URLs**. For local setup, also add `http://localhost:5173/`.
-7. Keep the default **Confirm signup** email template enabled. Do not place service-role credentials in templates or frontend variables.
+**Deployment order matters:** apply migration 010 before publishing the new frontend. If the SQL Editor reports an error, do not push the new frontend; check the database state and fix the specific failed statement before retrying. The migration is wrapped in a transaction, so a failure rolls it all back. A previous frontend build can be redeployed from GitHub if needed, but after migration 010 attendance fines are intentionally disabled; restoring the old fine policy requires a deliberate separate database migration. Month reset hides the selected month's historical entries without changing cash; reversing a reset would need a separate guarded database change. Never roll back by dropping historical finance tables or deleting payments.
 
-### 3. Run SQL migrations
+## Verify after deployment
 
-Open **SQL Editor → New query**. Run each complete file in this exact order:
+1. Sign in as an approved administrator. Open Finance; compare its Current Balance with Home before entering anything. View the current month and a prior month.
+2. Add a small test income and expense in a test database if available; edit, void and reset a month. Reset Month changes only the displayed monthly list/totals; it does not change the overall balance.
+3. Record an attendance status and confirm no new fine is generated. Historic fine payments must remain part of the overall balance.
+4. On two approved accounts, check Status sharing, Economist subscription updates, assignment archive/restore and Morning Session updates. Verify pending/revoked accounts see no dormitory information.
+5. Verify the installed PWA receives the update after it reconnects.
 
-1. `supabase/migrations/001_initial_schema.sql`
-2. `supabase/migrations/002_initial_cleaning_areas.sql`
-3. `supabase/migrations/003_finance_attendance_consistency.sql`
-4. `supabase/migrations/004_history_mobile_realtime.sql`
-5. `supabase/migrations/005_history_visibility.sql`
-6. `supabase/migrations/006_cleaning_board.sql`
-7. `supabase/migrations/007_cleaning_announcement_finance_simplification.sql`
-8. `supabase/migrations/008_bulk_payment_history_management.sql`
-9. `supabase/migrations/009_account_approval.sql`
+There are no production Supabase credentials in this project. Live multi-device behavior and the production migration must be checked by your administrators after deployment.
 
-Migration 004 adds attendance clearing, audited payment/refund correction and Realtime publication entries. Migration 005 adds persistent, audited history visibility. Migration 006 preserves the previous cleaning schedule data. Migration 007 adds the free-form shared Cleaning announcement and direct Current Balance adjustment. Migration 008 adds authorized bulk Payment History/Trash visibility management without changing financial totals. Migration 009 adds pending/approved/rejected/revoked account states, administrator-only approval RPCs, protected member linking, and approval-aware RLS helpers. Do not skip earlier migrations.
+## Local use
 
-If migrations 001–008 are already installed, run **only** `009_account_approval.sql`. Existing profiles become pending until the first administrator is bootstrapped below.
-
-### 4. Confirm Realtime
-
-Migration 004 adds the operational base tables to `supabase_realtime`. In Supabase, open **Database → Replication** and verify the `supabase_realtime` publication includes members, attendance, fine records, finance transactions, settings, notices, podium announcements, cleaning and academic tables.
-
-The browser refreshes data after:
-
-- application start;
-- returning from the background;
-- browser focus;
-- internet reconnection;
-- a Realtime event;
-- a successful mutation.
-
-### 5. Bootstrap Stalwart as the first approved administrator
-
-1. Deploy the updated app or run it locally with Supabase configured.
-2. Select **Create Account**, register Stalwart with the intended administrator email, and complete email verification.
-3. In Supabase **SQL Editor**, run the block below after replacing the email. This is the only approval that must be performed directly in SQL because no approved administrator exists yet.
-
-```sql
-do $$
-declare
-  v_user_id uuid;
-begin
-  select id into v_user_id
-  from auth.users
-  where lower(email) = lower('STALWART_EMAIL@example.com');
-
-  if v_user_id is null then
-    raise exception 'Stalwart authentication account was not found';
-  end if;
-
-  update public.profiles
-  set display_name = 'Stalwart',
-      role = 'administrator',
-      account_status = 'approved',
-      approved_at = now(),
-      approved_by = v_user_id,
-      status_changed_at = now(),
-      status_changed_by = v_user_id,
-      updated_at = now()
-  where id = v_user_id;
-end $$;
-```
-
-4. Sign out and sign in again. Open **Settings → Account Management**. The database prevents revoking or demoting the final approved administrator.
-
-### 6. Approve member accounts
-
-1. Each user selects **Create Account**, enters an English name, email and password, then verifies the email.
-2. The user sees **Awaiting Approval** and cannot query dormitory data.
-3. Stalwart opens **Settings → Account Management → Pending Requests** and selects **Approve** or **Reject**.
-4. Under **Approved Users**, assign department permissions and optionally link the account to one existing dormitory member.
-
-Approval never creates a new member record. Linking uses the existing Members data and rejects duplicate links.
-
-### 7. Add GitHub Actions secrets
-
-In Supabase **Project Settings → API**, copy only:
-
-- Project URL
-- browser-safe publishable key, or legacy anon key
-
-In GitHub open **Repository → Settings → Secrets and variables → Actions** and add:
-
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_PUBLISHABLE_KEY`
-
-Never use the Supabase service-role key in GitHub or frontend code.
-
-### 8. Enable GitHub Pages
-
-1. Open **GitHub → Repository → Settings → Pages**.
-2. Set **Source** to **GitHub Actions**.
-3. Push to `main`, or run the workflow manually from **Actions**.
-4. The workflow tests the finance/attendance logic and builds with `VITE_DEMO_MODE=false`.
-
-Vite receives the repository-relative base path automatically, and `HashRouter` keeps refreshed routes working on GitHub Pages.
-
-For an existing deployment: run migration 009, configure the Authentication URLs and email confirmation settings, bootstrap Stalwart, then push this updated project to `main`. No earlier migration should be rerun.
-
-### 9. Verify two-device sharing
-
-1. Sign in with approved accounts on two browsers or devices.
-2. On device A, change one attendance status.
-3. Confirm device B updates attendance and accumulated fines.
-4. On device B, record a test fine payment.
-5. Confirm device A updates unpaid fines and Current Balance.
-6. Register a third account and leave it pending; verify internal Data API queries return no dormitory rows.
-7. Approve it and verify permitted shared data loads, then revoke it and verify access is removed.
-8. Test an approved user without finance/attendance permission and verify destructive actions are unavailable/rejected.
-
-This repository cannot perform that live test without your Supabase URL, accounts and permissions.
-
-### 10. Install on iPhone
-
-1. Open the deployed GitHub Pages URL in Safari.
-2. Tap **Share**.
-3. Tap **Add to Home Screen**.
-4. Confirm **MOOJUK**.
-
-### 11. Install on Android
-
-1. Open the deployed URL in Chrome.
-2. Open the browser menu.
-3. Tap **Install app** or **Add to Home screen**.
-4. Confirm installation.
-
-No App Store or Google Play registration is required.
-
-## Offline and update behavior
-
-The service worker caches only same-origin application-shell files. It does not cache Supabase attendance, payment or financial API responses. When offline, the app shows a warning and blocks production writes. Offline financial changes are not queued. The service worker activates updated application files after a deployment.
-
-## Verification
+Install Node.js 20 or newer. For the isolated, memory-only demo, double-click `start-demo.bat` on Windows, or run:
 
 ```bash
-npm run typecheck
-npm run test:logic
-npm run build:demo
-npm run build
+npm ci
+npm run dev:demo
 ```
 
-The logic suite covers duplicate fine prevention, payment cancellation, history visibility, direct balance adjustment and free-form Cleaning announcement persistence.
+For a local Supabase-backed run, copy `.env.example` to `.env`, enter your existing Supabase URL and publishable key, keep `VITE_DEMO_MODE=false`, and run `npm run dev`. Only approved accounts can access internal pages. Offline writes are blocked and the service worker caches same-origin shell assets only, never Supabase API responses.
+
+If starting from a completely **new**, empty database, apply migrations 001 through 010 in numerical order and follow the initial administrator bootstrapping instructions in migration 009. This production upgrade targets an existing project and runs **010 only**.
+
+## Accounts and permissions
+
+The existing registration, email verification and administrator approval workflow remains in place. Approved administrators and Finance department managers edit the ledger; approved Morning Podium managers edit the session time; approved Academic managers edit subscriptions and assignments. Each approved account edits only its own whereabouts. Attendance and member management permissions remain unchanged. Pending, rejected, revoked and anonymous accounts cannot call the new data functions.
