@@ -17,9 +17,9 @@ import { financialSummary } from '../lib/domain'
 import { useStore } from '../store'
 
 const departments = [
-  { title: 'Morning Podium / Official Session', to: '/podium', icon: Sparkles },
+  { title: 'Morning Podium', to: '/podium', icon: Sparkles },
   { title: 'Cleaning', to: '/cleaning', icon: SprayCan },
-  { title: 'Economist / Printing out / NPR', to: '/academic', icon: BookOpen },
+  { title: 'KOR Subscription / Official Session', to: '/academic', icon: BookOpen },
   { title: 'Finance', to: '/finance', icon: WalletCards },
 ]
 
