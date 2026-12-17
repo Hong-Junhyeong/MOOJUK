@@ -47,6 +47,15 @@ const resetAll = async () => {
       <div className="card p-4"><div className="text-2xl font-semibold tabular-nums">{count} / {data.subscriptions.length}</div><p className="mt-1 text-[13px] text-muted">Subscribed</p><div className="mt-3 h-1.5 overflow-hidden rounded-full bg-warm"><div className="h-full bg-logo" style={{ width: `${data.subscriptions.length ? count / data.subscriptions.length * 100 : 0}%` }} /></div></div>
       <h3 className="mb-2 mt-5 text-sm font-medium">Subscription Status</h3><div className="card divide-y divide-[#EEEEF0]">{data.subscriptions.slice().sort((a, b) => a.name.localeCompare(b.name)).map((row) => <div key={row.profile_id ?? row.id} className="flex min-h-14 items-center gap-2 px-3.5 py-2.5"><div className="min-w-0 flex-1"><p className="break-words text-[15px] font-medium">{row.name}</p>{row.manual && <p className="text-[12px] text-muted">Manually added</p>}</div>{manage && manager ? <div className="flex shrink-0 items-center gap-1"><label className="flex min-h-11 items-center gap-1 text-xs"><input aria-label={`Subscribed: ${row.name}`} type="checkbox" checked={row.subscribed} onChange={(e) => void perform('toggle', row, undefined, e.target.checked).catch(() => {})} /><span className="hidden min-[380px]:inline">Received</span></label>{row.manual && <button className="min-h-11 px-2 text-xs text-muted" onClick={() => { setPerson(row); setPersonName(row.name); setLinkAccount(''); setPersonError('') }}>Edit</button>}</div> : <span className={`shrink-0 text-[13px] ${row.subscribed ? 'text-success' : 'text-muted'}`}>{row.subscribed ? 'Received' : 'Not Received'}</span>}</div>)}</div>
       {manage && manager && <button className="btn-secondary mt-3" onClick={() => { setPerson('new'); setPersonName(''); setPersonError('') }}><Plus size={16} />Add Person</button>}
+      {manage && manager && (
+  <button
+    className="btn-secondary mt-3 ml-2 text-error"
+    disabled={resetting || count === 0}
+    onClick={() => void resetAll()}
+  >
+    {resetting ? 'Resetting...' : 'Reset All'}
+  </button>
+)}
     </section>
     <section className="mt-8"><div className="mb-3 flex items-center justify-between gap-2"><h2 className="section-title">Assignments</h2>{manager && <button className="btn-primary !px-3" onClick={() => openAssignment()}><Plus size={16} />Assignment</button>}</div>
       <div className="grid gap-3 sm:grid-cols-2">{data.academicAssignments.filter((item) => item.active).map((item) => {
