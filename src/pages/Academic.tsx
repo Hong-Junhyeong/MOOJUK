@@ -18,6 +18,23 @@ export default function AcademicPage() {
     try { await store.manageSubscription(action, row?.id, profileId ?? row?.profile_id, name, subscribed); setPersonError(''); setError('') }
     catch (problem) { const message = problem instanceof Error ? problem.message : 'Unable to update subscription.'; setPersonError(message); setError(message); throw problem }
   }
+  const [resetting, setResetting] = useState(false)
+
+const resetAll = async () => {
+  if (!manager || resetting) return
+  if (!window.confirm('Reset all received statuses?')) return
+
+  setResetting(true)
+  try {
+    for (const row of data.subscriptions.filter(r => r.subscribed)) {
+      await perform('toggle', row, undefined, false)
+    }
+  } catch {
+    setError('Reset incomplete. Please try again.')
+  } finally {
+    setResetting(false)
+  }
+}
   const savePerson = async (event: FormEvent) => { event.preventDefault(); try { await perform(person === 'new' ? 'add' : 'rename', person === 'new' ? undefined : person ?? undefined, personName, person === 'new' ? false : person?.subscribed); setPerson(null) } catch { /* keep dialog open */ } }
   const saveAssignment = async (event: FormEvent) => { event.preventDefault(); if (!editing) return; try { await store.saveAcademic({ ...editing, kind, title: title.trim(), instructions, deadline: deadline || null }); setEditing(null); setError('') } catch (problem) { setError(problem instanceof Error ? problem.message : 'Unable to save assignment.') } }
   const changeActive = async (item: AcademicAssignment, active: boolean) => {
